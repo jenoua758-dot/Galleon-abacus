@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { Storage, SoundEngine, Abacus, PhaseRegistry, GalleonScene, EngineeringScene } =
+  const { Storage, SoundEngine, Abacus, PhaseRegistry, GalleonScene, EngineeringScene, CabinScene } =
     window.GalleonAbacus;
 
   function formatDuration(totalSec) {
@@ -20,7 +20,8 @@
       this.sound = new SoundEngine(this.saveData.muted);
       this.scenes = {
         galleon: new GalleonScene(),
-        engineering: EngineeringScene ? new EngineeringScene() : new GalleonScene()
+        engineering: EngineeringScene ? new EngineeringScene() : new GalleonScene(),
+        cabin: CabinScene ? new CabinScene() : new GalleonScene()
       };
       this.scene = this.scenes.galleon;
       this.abacus = new Abacus({
@@ -243,6 +244,7 @@
 
       this.scenes.galleon.resize(this.viewportW, this.viewportH);
       this.scenes.engineering.resize(this.viewportW, this.viewportH);
+      this.scenes.cabin.resize(this.viewportW, this.viewportH);
 
       // Compute safe padding around top HUD, instruction banner, and bottom bar
       const isNarrow = this.viewportW <= 820;
@@ -310,14 +312,15 @@
       this.isTransitioning = false;
       this.abacus.locked = false;
       this.abacus.setHintTarget(puzzle.target, false);
-      this.abacus.reset(false);
+      const startVal = Number(puzzle.startValue) || 0;
+      this.abacus.setValue(startVal, false);
       // Select Units column on puzzle 1, let players freely switch on others
       if (index === 0) {
         this.abacus.selectedColumn = this.abacus.columns.length - 1;
       }
 
       this.el.targetValue.textContent = puzzle.equation || String(puzzle.target);
-      this.el.currentValue.textContent = "0";
+      this.el.currentValue.textContent = String(startVal);
       this.el.currentCard.classList.remove("is-match", "is-over", "is-wrong");
       this.el.puzzleBadge.textContent = puzzle.badge;
       this.el.instructionText.innerHTML = puzzle.instruction;
@@ -480,13 +483,22 @@
       const nextNum = pNum + 1;
       const hasNextPlayable = Boolean(PhaseRegistry.get(nextNum));
 
-      this.el.victoryRibbon.textContent =
-        pNum === 2 ? "MECHANICAL GEARS RESTORED" : "TREASURE LOCK OPENED";
+      const ribbonText =
+        pNum === 3
+          ? "CAPTAIN'S TREASURE UNLOCKED"
+          : pNum === 2
+            ? "MECHANICAL GEARS RESTORED"
+            : "TREASURE LOCK OPENED";
+      const subtitleText =
+        pNum === 3
+          ? "The pirate lock falls open and the captain's treasure chest gleams inside."
+          : pNum === 2
+            ? "All four gears turn in harmony and the engineering door swings open."
+            : "The first wooden door swings wide into the sunken galleon.";
+
+      this.el.victoryRibbon.textContent = ribbonText;
       this.el.victoryTitle.textContent = "PHASE " + pNum + " COMPLETED";
-      this.el.victorySubtitle.textContent =
-        pNum === 2
-          ? "All four gears turn in harmony and the engineering door swings open."
-          : "The first wooden door swings wide into the sunken galleon.";
+      this.el.victorySubtitle.textContent = subtitleText;
       this.el.unlockTitle.textContent = "PHASE " + nextNum + " UNLOCKED";
       this.el.replayPhaseBtn.textContent = "Replay Phase " + pNum;
       this.el.nextPhaseBtn.textContent = "Play Phase " + nextNum;
@@ -570,7 +582,9 @@
     resetCurrentPuzzle() {
       if (this.isTransitioning || this.phaseCompleted) return;
       this.sound.ensureContext();
-      if (this.abacus.reset(true)) {
+      const puzzle = this.currentPhase && this.currentPhase.puzzles[this.puzzleIndex];
+      const startVal = puzzle ? Number(puzzle.startValue) || 0 : 0;
+      if (this.abacus.setValue(startVal, true)) {
         this.resetsUsed += 1;
         this.sound.playResetSweep();
       } else {

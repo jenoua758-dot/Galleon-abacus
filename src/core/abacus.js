@@ -109,6 +109,25 @@
       return changed;
     }
 
+    setValue(value, emitEvent) {
+      let remaining = Math.max(0, Math.round(Number(value) || 0));
+      let changed = false;
+      for (let i = 0; i < this.columns.length; i++) {
+        const col = this.columns[i];
+        const digit = Math.min(col.maxBeads, Math.floor(remaining / col.placeValue));
+        if (col.count !== digit) {
+          col.count = digit;
+          changed = true;
+        }
+        remaining -= digit * col.placeValue;
+      }
+      this.drag = null;
+      if (emitEvent !== false && changed) {
+        this.onChange(this.getValue(), this.getColumnCounts());
+      }
+      return changed;
+    }
+
     setColumnCount(colIndex, newCount, silent) {
       if (this.locked) return false;
       const col = this.columns[colIndex];

@@ -4,7 +4,7 @@
   const PHASE_REGISTRY = [
     { number: 1, id: "phase-1", title: "First Contact", zone: "Outer Deck", playable: true, columns: 2, summary: "Master the Units and Tens columns to unlock the first wooden door." },
     { number: 2, id: "phase-2", title: "The Broken Counter", zone: "Engineering Room", playable: true, columns: 2, summary: "Repair four mechanical gears by solving addition equations on the abacus." },
-    { number: 3, id: "phase-3", title: "Barnacle Vault", zone: "Lower Hatch", playable: false, columns: 2, summary: "Quick count challenges under shifting tides." },
+    { number: 3, id: "phase-3", title: "Pirate's Calculation", zone: "Captain's Cabin", playable: true, columns: 2, summary: "Master subtraction and borrowing to unlock the Captain's treasure chest." },
     { number: 4, id: "phase-4", title: "Lantern Corridor", zone: "Lower Hatch", playable: false, columns: 2, summary: "Simple addition across Units and Tens." },
     { number: 5, id: "phase-5", title: "Rope Locker", zone: "Forecastle", playable: false, columns: 2, summary: "Balanced bead patterns and complements." },
     { number: 6, id: "phase-6", title: "Anchor Chamber", zone: "Forecastle", playable: false, columns: 2, summary: "Weighted subtraction locks." },
