@@ -1,8 +1,16 @@
 (function () {
   "use strict";
 
-  const { Storage, SoundEngine, Abacus, PhaseRegistry, GalleonScene, EngineeringScene, CabinScene } =
-    window.GalleonAbacus;
+  const {
+    Storage,
+    SoundEngine,
+    Abacus,
+    PhaseRegistry,
+    GalleonScene,
+    EngineeringScene,
+    CabinScene,
+    TreasureRoomScene
+  } = window.GalleonAbacus;
 
   function formatDuration(totalSec) {
     const s = Math.max(0, Math.round(totalSec));
@@ -21,7 +29,8 @@
       this.scenes = {
         galleon: new GalleonScene(),
         engineering: EngineeringScene ? new EngineeringScene() : new GalleonScene(),
-        cabin: CabinScene ? new CabinScene() : new GalleonScene()
+        cabin: CabinScene ? new CabinScene() : new GalleonScene(),
+        treasure: TreasureRoomScene ? new TreasureRoomScene() : new GalleonScene()
       };
       this.scene = this.scenes.galleon;
       this.abacus = new Abacus({
@@ -245,6 +254,7 @@
       this.scenes.galleon.resize(this.viewportW, this.viewportH);
       this.scenes.engineering.resize(this.viewportW, this.viewportH);
       this.scenes.cabin.resize(this.viewportW, this.viewportH);
+      this.scenes.treasure.resize(this.viewportW, this.viewportH);
 
       // Compute safe padding around top HUD, instruction banner, and bottom bar
       const isNarrow = this.viewportW <= 820;
@@ -484,17 +494,21 @@
       const hasNextPlayable = Boolean(PhaseRegistry.get(nextNum));
 
       const ribbonText =
-        pNum === 3
-          ? "CAPTAIN'S TREASURE UNLOCKED"
-          : pNum === 2
-            ? "MECHANICAL GEARS RESTORED"
-            : "TREASURE LOCK OPENED";
+        pNum === 4
+          ? "TREASURE SYMBOLS UNLOCKED"
+          : pNum === 3
+            ? "CAPTAIN'S TREASURE UNLOCKED"
+            : pNum === 2
+              ? "MECHANICAL GEARS RESTORED"
+              : "TREASURE LOCK OPENED";
       const subtitleText =
-        pNum === 3
-          ? "The pirate lock falls open and the captain's treasure chest gleams inside."
-          : pNum === 2
-            ? "All four gears turn in harmony and the engineering door swings open."
-            : "The first wooden door swings wide into the sunken galleon.";
+        pNum === 4
+          ? "All four hidden symbols glow and the main treasure chest opens wide."
+          : pNum === 3
+            ? "The pirate lock falls open and the captain's treasure chest gleams inside."
+            : pNum === 2
+              ? "All four gears turn in harmony and the engineering door swings open."
+              : "The first wooden door swings wide into the sunken galleon.";
 
       this.el.victoryRibbon.textContent = ribbonText;
       this.el.victoryTitle.textContent = "PHASE " + pNum + " COMPLETED";

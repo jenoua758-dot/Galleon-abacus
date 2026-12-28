@@ -164,7 +164,8 @@
       const availH = Math.max(260, viewportH - topSafe - bottomSafe);
 
       const numCols = this.columns.length;
-      const idealWidth = Math.min(availW * 0.9, 175 * numCols + 70, 520);
+      const maxWidth = numCols >= 3 ? 620 : 520;
+      const idealWidth = Math.min(availW * 0.92, 175 * numCols + 70, maxWidth);
       const height = Math.min(availH * 0.94, 470, Math.max(300, availH - 12));
       const width = Math.max(Math.min(250, availW), idealWidth);
 
