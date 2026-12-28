@@ -370,6 +370,34 @@ body {
   color: var(--emerald);
 }
 
+.match-toast.is-error {
+  border-color: var(--danger);
+  background: rgba(48, 16, 14, 0.94);
+  color: #ffe2dc;
+  box-shadow: 0 0 34px rgba(226, 109, 90, 0.42), var(--shadow-lg);
+}
+
+.match-toast.is-error .match-toast-icon {
+  color: var(--danger);
+}
+
+.metric-current.is-wrong {
+  border-color: var(--danger);
+  box-shadow: 0 0 22px rgba(226, 109, 90, 0.45);
+  animation: cardShake 0.32s ease;
+}
+
+.metric-current.is-wrong .metric-value {
+  color: #ff9c8a;
+}
+
+@keyframes cardShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  78% { transform: translateX(-4px); }
+}
+
 @keyframes toastPop {
   from {
     opacity: 0;

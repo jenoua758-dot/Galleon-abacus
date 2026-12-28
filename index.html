@@ -29,7 +29,7 @@
 
       <div class="hud-readouts" aria-label="Puzzle metrics">
         <div class="metric-card metric-target">
-          <span class="metric-label">TARGET</span>
+          <span id="targetLabel" class="metric-label">TARGET</span>
           <span id="targetValue" class="metric-value">5</span>
         </div>
 
@@ -39,7 +39,7 @@
         </div>
 
         <div class="metric-card metric-progress">
-          <span class="metric-label">LOCK PINS</span>
+          <span id="pipLabel" class="metric-label">LOCK PINS</span>
           <div id="progressPips" class="progress-pips" aria-label="Puzzle progress">
             <span class="pip active" data-index="0" title="Puzzle 1: Match 5"></span>
             <span class="pip" data-index="1" title="Puzzle 2: Match 12"></span>
@@ -85,11 +85,19 @@
       <div class="keyboard-legend" aria-label="Keyboard controls">
         <kbd>←</kbd><kbd>→</kbd> <span>Column</span>
         <kbd>↑</kbd><kbd>↓</kbd> <span>Bead</span>
+        <kbd id="enterHintKey" class="hidden">Enter</kbd><span id="enterHintLabel" class="hidden">Check</span>
         <kbd>H</kbd> <span>Hint</span>
         <kbd>R</kbd> <span>Reset</span>
       </div>
 
       <div class="action-buttons">
+        <button id="checkBtn" class="btn btn-gold hidden" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span>Check</span>
+        </button>
+
         <button id="hintBtn" class="btn btn-amber" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 18h6"></path>
@@ -121,9 +129,9 @@
     <!-- Phase Completion Overlay -->
     <div id="victoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
       <div class="modal-card victory-card">
-        <div class="victory-ribbon">TREASURE LOCK OPENED</div>
+        <div id="victoryRibbon" class="victory-ribbon">TREASURE LOCK OPENED</div>
         <h2 id="victoryTitle" class="victory-title">PHASE 1 COMPLETED</h2>
-        <p class="victory-subtitle">The first wooden door swings wide into the sunken galleon.</p>
+        <p id="victorySubtitle" class="victory-subtitle">The first wooden door swings wide into the sunken galleon.</p>
 
         <div id="victoryStars" class="victory-stars" aria-label="Stars earned">
           <span class="star" data-star="1">★</span>
@@ -149,14 +157,15 @@
         <div class="unlock-banner">
           <span class="unlock-icon">🔓</span>
           <div>
-            <div class="unlock-title">PHASE 2 UNLOCKED</div>
+            <div id="unlockTitle" class="unlock-title">PHASE 2 UNLOCKED</div>
             <div class="unlock-sub">Saved to your ship’s logbook (local progress)</div>
           </div>
         </div>
 
         <div class="modal-actions">
           <button id="replayPhaseBtn" class="btn btn-wood btn-lg" type="button">Replay Phase 1</button>
-          <button id="openMapFromVictoryBtn" class="btn btn-gold btn-lg" type="button">View Phase Map</button>
+          <button id="nextPhaseBtn" class="btn btn-gold btn-lg" type="button">Play Phase 2</button>
+          <button id="openMapFromVictoryBtn" class="btn btn-slate btn-lg" type="button">Phase Map</button>
         </div>
       </div>
     </div>
@@ -184,7 +193,9 @@
   <script src="src/core/abacus.js"></script>
   <script src="src/phases/registry.js"></script>
   <script src="src/phases/phase1.js"></script>
+  <script src="src/phases/phase2.js"></script>
   <script src="src/scenes/galleonScene.js"></script>
+  <script src="src/scenes/engineeringScene.js"></script>
   <script src="src/core/engine.js"></script>
 </body>
 </html>

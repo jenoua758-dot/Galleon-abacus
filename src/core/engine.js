@@ -1,7 +1,8 @@
 (function () {
   "use strict";
 
-  const { Storage, SoundEngine, Abacus, PhaseRegistry, GalleonScene } = window.GalleonAbacus;
+  const { Storage, SoundEngine, Abacus, PhaseRegistry, GalleonScene, EngineeringScene } =
+    window.GalleonAbacus;
 
   function formatDuration(totalSec) {
     const s = Math.max(0, Math.round(totalSec));
@@ -17,7 +18,11 @@
 
       this.saveData = Storage.load();
       this.sound = new SoundEngine(this.saveData.muted);
-      this.scene = new GalleonScene();
+      this.scenes = {
+        galleon: new GalleonScene(),
+        engineering: EngineeringScene ? new EngineeringScene() : new GalleonScene()
+      };
+      this.scene = this.scenes.galleon;
       this.abacus = new Abacus({
         onChange: (val) => this._handleAbacusChange(val),
         onBeadMove: (_col, _count, pitch) => this.sound.playBeadClack(pitch)
@@ -28,9 +33,11 @@
         phaseTitle: document.getElementById("phaseTitle"),
         phaseMapBtn: document.getElementById("phaseMapBtn"),
         phaseMapLabel: document.getElementById("phaseMapLabel"),
+        targetLabel: document.getElementById("targetLabel"),
         targetValue: document.getElementById("targetValue"),
         currentValue: document.getElementById("currentValue"),
         currentCard: document.getElementById("currentCard"),
+        pipLabel: document.getElementById("pipLabel"),
         progressPips: document.getElementById("progressPips"),
         progressText: document.getElementById("progressText"),
         instructionBanner: document.getElementById("instructionBanner"),
@@ -39,6 +46,9 @@
         hintText: document.getElementById("hintText"),
         matchToast: document.getElementById("matchToast"),
         matchToastText: document.getElementById("matchToastText"),
+        enterHintKey: document.getElementById("enterHintKey"),
+        enterHintLabel: document.getElementById("enterHintLabel"),
+        checkBtn: document.getElementById("checkBtn"),
         hintBtn: document.getElementById("hintBtn"),
         resetBtn: document.getElementById("resetBtn"),
         restartBtn: document.getElementById("restartBtn"),
@@ -46,11 +56,16 @@
         iconSoundOn: document.getElementById("iconSoundOn"),
         iconSoundOff: document.getElementById("iconSoundOff"),
         victoryModal: document.getElementById("victoryModal"),
+        victoryRibbon: document.getElementById("victoryRibbon"),
+        victoryTitle: document.getElementById("victoryTitle"),
+        victorySubtitle: document.getElementById("victorySubtitle"),
         victoryStars: document.getElementById("victoryStars"),
+        unlockTitle: document.getElementById("unlockTitle"),
         statSolved: document.getElementById("statSolved"),
         statHints: document.getElementById("statHints"),
         statTime: document.getElementById("statTime"),
         replayPhaseBtn: document.getElementById("replayPhaseBtn"),
+        nextPhaseBtn: document.getElementById("nextPhaseBtn"),
         openMapFromVictoryBtn: document.getElementById("openMapFromVictoryBtn"),
         phaseMapModal: document.getElementById("phaseMapModal"),
         closeMapBtn: document.getElementById("closeMapBtn"),
@@ -65,12 +80,14 @@
       this.puzzleIndex = 0;
       this.hintLevel = 0;
       this.hintsUsed = 0;
+      this.wrongAttempts = 0;
       this.resetsUsed = 0;
       this.phaseStartMs = 0;
       this.isTransitioning = false;
       this.phaseCompleted = false;
       this.abacusOpacity = 1;
       this.abacusTargetOpacity = 1;
+      this.errorToastTimer = null;
 
       this.viewportW = window.innerWidth;
       this.viewportH = window.innerHeight;
@@ -161,6 +178,9 @@
           } else if (e.key === "ArrowDown") {
             this.abacus.stepSelectedColumn(-1);
           }
+        } else if (e.key === "Enter" && this.currentPhase && this.currentPhase.requireSubmit) {
+          e.preventDefault();
+          this.checkAnswer();
         } else if (e.key === "h" || e.key === "H") {
           this.triggerHint();
         } else if (e.key === "r" || e.key === "R") {
@@ -169,6 +189,7 @@
       });
 
       // UI buttons
+      this.el.checkBtn.addEventListener("click", () => this.checkAnswer());
       this.el.hintBtn.addEventListener("click", () => this.triggerHint());
       this.el.resetBtn.addEventListener("click", () => this.resetCurrentPuzzle());
       this.el.restartBtn.addEventListener("click", () => this.restartPhase());
@@ -178,6 +199,15 @@
       this.el.replayPhaseBtn.addEventListener("click", () => {
         this.el.victoryModal.classList.add("hidden");
         this.restartPhase();
+      });
+      this.el.nextPhaseBtn.addEventListener("click", () => {
+        const nextNum = this.currentPhase.number + 1;
+        this.el.victoryModal.classList.add("hidden");
+        if (PhaseRegistry.get(nextNum)) {
+          this.loadPhase(nextNum);
+        } else {
+          this.openPhaseMap();
+        }
       });
       this.el.openMapFromVictoryBtn.addEventListener("click", () => {
         this.el.victoryModal.classList.add("hidden");
@@ -211,7 +241,8 @@
       this.canvas.style.height = this.viewportH + "px";
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      this.scene.resize(this.viewportW, this.viewportH);
+      this.scenes.galleon.resize(this.viewportW, this.viewportH);
+      this.scenes.engineering.resize(this.viewportW, this.viewportH);
 
       // Compute safe padding around top HUD, instruction banner, and bottom bar
       const isNarrow = this.viewportW <= 820;
@@ -226,9 +257,11 @@
 
       this._clearTimers();
       this.currentPhase = phase;
+      this.scene = this.scenes[phase.scene || "galleon"] || this.scenes.galleon;
       this.puzzleIndex = 0;
       this.hintLevel = 0;
       this.hintsUsed = 0;
+      this.wrongAttempts = 0;
       this.resetsUsed = 0;
       this.phaseStartMs = performance.now();
       this.isTransitioning = false;
@@ -241,8 +274,26 @@
       this.scene.resetDoor();
 
       this.el.phaseTitle.textContent = phase.title;
+      this.el.targetLabel.textContent = phase.metricLabel || "TARGET";
+      this.el.pipLabel.textContent = phase.pipLabel || "LOCK PINS";
+      const showSubmit = Boolean(phase.requireSubmit);
+      this.el.checkBtn.classList.toggle("hidden", !showSubmit);
+      this.el.enterHintKey.classList.toggle("hidden", !showSubmit);
+      this.el.enterHintLabel.classList.toggle("hidden", !showSubmit);
+
+      // Rebuild progress pips to match puzzle count (3 for Phase 1, 4 for Phase 2, etc.)
+      this.el.progressPips.innerHTML = "";
+      phase.puzzles.forEach((p, i) => {
+        const pip = document.createElement("span");
+        pip.className = "pip" + (i === 0 ? " active" : "");
+        pip.dataset.index = String(i);
+        pip.title = p.equation ? p.equation.replace("?", p.target) : "Match " + p.target;
+        this.el.progressPips.appendChild(pip);
+      });
+
       this.el.instructionBanner.classList.remove("is-fade");
       this.el.matchToast.classList.add("hidden");
+      this.el.matchToast.classList.remove("is-error");
       this.el.victoryModal.classList.add("hidden");
 
       this.resize();
@@ -265,20 +316,21 @@
         this.abacus.selectedColumn = this.abacus.columns.length - 1;
       }
 
-      this.el.targetValue.textContent = String(puzzle.target);
+      this.el.targetValue.textContent = puzzle.equation || String(puzzle.target);
       this.el.currentValue.textContent = "0";
-      this.el.currentCard.classList.remove("is-match", "is-over");
+      this.el.currentCard.classList.remove("is-match", "is-over", "is-wrong");
       this.el.puzzleBadge.textContent = puzzle.badge;
       this.el.instructionText.innerHTML = puzzle.instruction;
       this.el.hintText.classList.add("hidden");
       this.el.hintText.innerHTML = "";
       this.el.progressText.textContent =
         "Puzzle " + (index + 1) + " of " + this.currentPhase.puzzles.length;
+      this.el.checkBtn.disabled = false;
       this.el.hintBtn.disabled = false;
       this.el.resetBtn.disabled = false;
 
       this._updatePips();
-      this._announce("Challenge " + (index + 1) + ": match " + puzzle.target);
+      this._announce("Challenge " + (index + 1) + ": " + (puzzle.equation || "match " + puzzle.target));
     }
 
     _handleAbacusChange(val) {
@@ -286,6 +338,14 @@
       if (!puzzle || this.isTransitioning || this.phaseCompleted) return;
 
       this.el.currentValue.textContent = String(val);
+      this.el.currentCard.classList.remove("is-wrong");
+
+      // In submit mode (Phase 2 addition), don't reveal match/over before Check is pressed
+      if (this.currentPhase.requireSubmit) {
+        this.el.currentCard.classList.remove("is-match", "is-over");
+        return;
+      }
+
       this.el.currentCard.classList.toggle("is-match", val === puzzle.target);
       this.el.currentCard.classList.toggle("is-over", val > puzzle.target);
 
@@ -308,11 +368,55 @@
       }
     }
 
+    checkAnswer() {
+      if (!this.currentPhase || !this.currentPhase.requireSubmit) return;
+      if (this.isTransitioning || this.phaseCompleted) return;
+      const puzzle = this.currentPhase.puzzles[this.puzzleIndex];
+      if (!puzzle) return;
+
+      this.sound.ensureContext();
+      const val = this.abacus.getValue();
+
+      if (val === puzzle.target) {
+        this.el.currentCard.classList.remove("is-wrong");
+        this.el.currentCard.classList.add("is-match");
+        this._onPuzzleSolved(puzzle);
+        return;
+      }
+
+      // Incorrect answer feedback
+      this.wrongAttempts += 1;
+      this.sound.playErrorClunk();
+      if (typeof this.scene.triggerErrorShake === "function") {
+        this.scene.triggerErrorShake();
+      }
+      this.el.currentCard.classList.remove("is-wrong");
+      // Force reflow so repeat shakes animate reliably
+      void this.el.currentCard.offsetWidth;
+      this.el.currentCard.classList.add("is-wrong");
+
+      const hintDir =
+        val < puzzle.target
+          ? "Not quite! " + val + " is too low — add more beads."
+          : "Not quite! " + val + " is too high — slide some beads down.";
+      this._showToast(hintDir, true);
+      this._announce(hintDir);
+
+      if (this.errorToastTimer) clearTimeout(this.errorToastTimer);
+      this.errorToastTimer = setTimeout(() => {
+        if (!this.isTransitioning && !this.phaseCompleted) {
+          this.el.matchToast.classList.add("hidden");
+          this.el.matchToast.classList.remove("is-error");
+        }
+      }, 1700);
+    }
+
     _onPuzzleSolved(puzzle) {
       this.isTransitioning = true;
       this.abacus.locked = true;
       this.abacus.setHintTarget(puzzle.target, false);
       this.abacus.triggerMatchGlow();
+      this.el.checkBtn.disabled = true;
       this.el.hintBtn.disabled = true;
       this.el.resetBtn.disabled = true;
 
@@ -353,6 +457,7 @@
       const elapsedSec = (performance.now() - this.phaseStartMs) / 1000;
       const stars = this.currentPhase.calculateStars({
         hintsUsed: this.hintsUsed,
+        wrongAttempts: this.wrongAttempts,
         resetsUsed: this.resetsUsed,
         timeSec: elapsedSec
       });
@@ -371,6 +476,22 @@
     }
 
     _showVictoryModal(stars, elapsedSec) {
+      const pNum = this.currentPhase.number;
+      const nextNum = pNum + 1;
+      const hasNextPlayable = Boolean(PhaseRegistry.get(nextNum));
+
+      this.el.victoryRibbon.textContent =
+        pNum === 2 ? "MECHANICAL GEARS RESTORED" : "TREASURE LOCK OPENED";
+      this.el.victoryTitle.textContent = "PHASE " + pNum + " COMPLETED";
+      this.el.victorySubtitle.textContent =
+        pNum === 2
+          ? "All four gears turn in harmony and the engineering door swings open."
+          : "The first wooden door swings wide into the sunken galleon.";
+      this.el.unlockTitle.textContent = "PHASE " + nextNum + " UNLOCKED";
+      this.el.replayPhaseBtn.textContent = "Replay Phase " + pNum;
+      this.el.nextPhaseBtn.textContent = "Play Phase " + nextNum;
+      this.el.nextPhaseBtn.classList.toggle("hidden", !hasNextPlayable);
+
       this.el.statSolved.textContent =
         this.currentPhase.puzzles.length + " / " + this.currentPhase.puzzles.length;
       this.el.statHints.textContent = String(this.hintsUsed);
@@ -389,11 +510,19 @@
           }, 180 + i * 240);
         }
       });
-      this._announce("Phase 1 completed! " + stars + " out of 3 stars earned. Phase 2 unlocked.");
+      this._announce(
+        "Phase " + pNum + " completed! " + stars + " out of 3 stars earned. Phase " + nextNum + " unlocked."
+      );
     }
 
-    _showToast(message) {
+    _showToast(message, isError) {
+      if (this.errorToastTimer) {
+        clearTimeout(this.errorToastTimer);
+        this.errorToastTimer = null;
+      }
       this.el.matchToastText.textContent = message;
+      this.el.matchToast.classList.toggle("is-error", Boolean(isError));
+      this.el.matchToast.querySelector(".match-toast-icon").textContent = isError ? "!" : "✦";
       this.el.matchToast.classList.remove("hidden");
     }
 
@@ -573,9 +702,11 @@
       if (this.matchTimer) clearTimeout(this.matchTimer);
       if (this.transitionTimer) clearTimeout(this.transitionTimer);
       if (this.victoryTimer) clearTimeout(this.victoryTimer);
+      if (this.errorToastTimer) clearTimeout(this.errorToastTimer);
       this.matchTimer = null;
       this.transitionTimer = null;
       this.victoryTimer = null;
+      this.errorToastTimer = null;
     }
 
     _loop(now) {
