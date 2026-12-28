@@ -6,7 +6,7 @@
     { number: 2, id: "phase-2", title: "The Broken Counter", zone: "Engineering Room", playable: true, columns: 2, summary: "Repair four mechanical gears by solving addition equations on the abacus." },
     { number: 3, id: "phase-3", title: "Pirate's Calculation", zone: "Captain's Cabin", playable: true, columns: 2, summary: "Master subtraction and borrowing to unlock the Captain's treasure chest." },
     { number: 4, id: "phase-4", title: "The Hidden Combination", zone: "Treasure Room", playable: true, columns: 3, summary: "Unlock the three-column abacus (Hundreds, Tens, Units) and open the main treasure chest." },
-    { number: 5, id: "phase-5", title: "Rope Locker", zone: "Forecastle", playable: false, columns: 2, summary: "Balanced bead patterns and complements." },
+    { number: 5, id: "phase-5", title: "Rotating Mirrors", zone: "Prism Hall", playable: true, columns: 2, summary: "Rotate brass mirrors to reflect light beams around obstacles and charge the crystals." },
     { number: 6, id: "phase-6", title: "Anchor Chamber", zone: "Forecastle", playable: false, columns: 2, summary: "Weighted subtraction locks." },
     { number: 7, id: "phase-7", title: "Powder Hold", zone: "Cargo Deck", playable: false, columns: 3, summary: "Unlock the Hundreds column." },
     { number: 8, id: "phase-8", title: "Spiced Crates", zone: "Cargo Deck", playable: false, columns: 3, summary: "Multi-column sums for manifest seals." },

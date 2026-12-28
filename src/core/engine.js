@@ -9,7 +9,8 @@
     GalleonScene,
     EngineeringScene,
     CabinScene,
-    TreasureRoomScene
+    TreasureRoomScene,
+    MirrorScene
   } = window.GalleonAbacus;
 
   function formatDuration(totalSec) {
@@ -30,9 +31,27 @@
         galleon: new GalleonScene(),
         engineering: EngineeringScene ? new EngineeringScene() : new GalleonScene(),
         cabin: CabinScene ? new CabinScene() : new GalleonScene(),
-        treasure: TreasureRoomScene ? new TreasureRoomScene() : new GalleonScene()
+        treasure: TreasureRoomScene ? new TreasureRoomScene() : new GalleonScene(),
+        mirrors: MirrorScene ? new MirrorScene() : new GalleonScene()
       };
       this.scene = this.scenes.galleon;
+
+      // Hook MirrorScene callbacks
+      if (this.scenes.mirrors && typeof this.scenes.mirrors.loadPuzzle === "function") {
+        this.scenes.mirrors.onRotateSound = () => this.sound.playColumnSelect();
+        this.scenes.mirrors.onBeamStateChange = (lit) => {
+          if (this._isMirrorMode() && !this.isTransitioning && !this.phaseCompleted) {
+            this.el.currentValue.textContent = lit ? "HIT!" : "AIM";
+            this.el.currentCard.classList.toggle("is-match", lit);
+          }
+        };
+        this.scenes.mirrors.onSolve = () => {
+          if (this._isMirrorMode() && !this.isTransitioning && !this.phaseCompleted) {
+            const puzzle = this.currentPhase.puzzles[this.puzzleIndex];
+            this._onPuzzleSolved(puzzle);
+          }
+        };
+      }
       this.abacus = new Abacus({
         onChange: (val) => this._handleAbacusChange(val),
         onBeadMove: (_col, _count, pitch) => this.sound.playBeadClack(pitch)
@@ -45,6 +64,7 @@
         phaseMapLabel: document.getElementById("phaseMapLabel"),
         targetLabel: document.getElementById("targetLabel"),
         targetValue: document.getElementById("targetValue"),
+        currentLabel: document.getElementById("currentLabel"),
         currentValue: document.getElementById("currentValue"),
         currentCard: document.getElementById("currentCard"),
         pipLabel: document.getElementById("pipLabel"),
@@ -113,6 +133,10 @@
       this._loop(this.lastFrameTime);
     }
 
+    _isMirrorMode() {
+      return Boolean(this.currentPhase && this.currentPhase.mode === "mirrors");
+    }
+
     _announce(message) {
       if (this.el.srAnnouncer) {
         this.el.srAnnouncer.textContent = message;
@@ -127,7 +151,9 @@
         if (this.isTransitioning || this.phaseCompleted) return;
         this.sound.ensureContext();
         const pos = this._getCanvasPoint(e);
-        const handled = this.abacus.handlePointerDown(pos.x, pos.y);
+        const handled = this._isMirrorMode()
+          ? this.scenes.mirrors.handlePointerDown(pos.x, pos.y)
+          : this.abacus.handlePointerDown(pos.x, pos.y);
         if (handled) {
           this.canvas.setPointerCapture(e.pointerId);
           this.canvas.style.cursor = "grabbing";
@@ -136,6 +162,15 @@
 
       this.canvas.addEventListener("pointermove", (e) => {
         const pos = this._getCanvasPoint(e);
+        if (this._isMirrorMode()) {
+          if (this.scenes.mirrors.dragMirror !== -1) {
+            this.scenes.mirrors.handlePointerMove(pos.x, pos.y);
+            return;
+          }
+          const hit = !this.scenes.mirrors.locked && this.scenes.mirrors.hitTestMirror(pos.x, pos.y) !== -1;
+          this.canvas.style.cursor = hit ? "grab" : "default";
+          return;
+        }
         if (this.abacus.drag) {
           this.abacus.handlePointerMove(pos.x, pos.y);
           return;
@@ -145,6 +180,13 @@
       });
 
       const endPointer = () => {
+        if (this._isMirrorMode()) {
+          if (this.scenes.mirrors.dragMirror !== -1) {
+            this.scenes.mirrors.handlePointerUp();
+            this.canvas.style.cursor = "grab";
+          }
+          return;
+        }
         if (this.abacus.drag) {
           this.abacus.handlePointerUp();
           this.canvas.style.cursor = "grab";
@@ -173,7 +215,21 @@
           this.sound.ensureContext();
           if (this.isTransitioning || this.phaseCompleted) return;
 
-          if (e.key === "ArrowLeft") {
+          if (this._isMirrorMode()) {
+            if (e.key === "ArrowLeft") {
+              if (this.scenes.mirrors.selectNextMirror(-1)) {
+                this.sound.playColumnSelect();
+              }
+            } else if (e.key === "ArrowRight") {
+              if (this.scenes.mirrors.selectNextMirror(1)) {
+                this.sound.playColumnSelect();
+              }
+            } else if (e.key === "ArrowUp") {
+              this.scenes.mirrors.rotateSelectedMirror(e.shiftKey ? 1 : 3);
+            } else if (e.key === "ArrowDown") {
+              this.scenes.mirrors.rotateSelectedMirror(e.shiftKey ? -1 : -3);
+            }
+          } else if (e.key === "ArrowLeft") {
             if (this.abacus.moveSelection(-1)) {
               this.sound.playColumnSelect();
               this._announce("Selected " + this.abacus.columns[this.abacus.selectedColumn].label + " column");
@@ -255,6 +311,7 @@
       this.scenes.engineering.resize(this.viewportW, this.viewportH);
       this.scenes.cabin.resize(this.viewportW, this.viewportH);
       this.scenes.treasure.resize(this.viewportW, this.viewportH);
+      this.scenes.mirrors.resize(this.viewportW, this.viewportH);
 
       // Compute safe padding around top HUD, instruction banner, and bottom bar
       const isNarrow = this.viewportW <= 820;
@@ -287,6 +344,9 @@
 
       this.el.phaseTitle.textContent = phase.title;
       this.el.targetLabel.textContent = phase.metricLabel || "TARGET";
+      if (this.el.currentLabel) {
+        this.el.currentLabel.textContent = phase.mode === "mirrors" ? "BEAM" : "ABACUS";
+      }
       this.el.pipLabel.textContent = phase.pipLabel || "LOCK PINS";
       const showSubmit = Boolean(phase.requireSubmit);
       this.el.checkBtn.classList.toggle("hidden", !showSubmit);
@@ -321,6 +381,24 @@
       this.hintLevel = 0;
       this.isTransitioning = false;
       this.abacus.locked = false;
+      if (this._isMirrorMode()) {
+        this.scenes.mirrors.loadPuzzle(puzzle);
+        this.el.targetValue.textContent = puzzle.display || "Mirrors";
+        this.el.currentValue.textContent = "AIM";
+        this.el.currentCard.classList.remove("is-match", "is-over", "is-wrong");
+        this.el.puzzleBadge.textContent = puzzle.badge;
+        this.el.instructionText.innerHTML = puzzle.instruction;
+        this.el.hintText.classList.add("hidden");
+        this.el.hintText.innerHTML = "";
+        this.el.progressText.textContent =
+          "Puzzle " + (index + 1) + " of " + this.currentPhase.puzzles.length;
+        this.el.hintBtn.disabled = false;
+        this.el.resetBtn.disabled = false;
+        this._updatePips();
+        this._announce("Prism puzzle " + (index + 1));
+        return;
+      }
+
       this.abacus.setHintTarget(puzzle.target, false);
       const startVal = Number(puzzle.startValue) || 0;
       this.abacus.setValue(startVal, false);
@@ -427,6 +505,24 @@
     _onPuzzleSolved(puzzle) {
       this.isTransitioning = true;
       this.abacus.locked = true;
+      if (this._isMirrorMode()) {
+        this.scenes.mirrors.loadPuzzle(puzzle);
+        this.el.targetValue.textContent = puzzle.display || "Mirrors";
+        this.el.currentValue.textContent = "AIM";
+        this.el.currentCard.classList.remove("is-match", "is-over", "is-wrong");
+        this.el.puzzleBadge.textContent = puzzle.badge;
+        this.el.instructionText.innerHTML = puzzle.instruction;
+        this.el.hintText.classList.add("hidden");
+        this.el.hintText.innerHTML = "";
+        this.el.progressText.textContent =
+          "Puzzle " + (index + 1) + " of " + this.currentPhase.puzzles.length;
+        this.el.hintBtn.disabled = false;
+        this.el.resetBtn.disabled = false;
+        this._updatePips();
+        this._announce("Prism puzzle " + (index + 1));
+        return;
+      }
+
       this.abacus.setHintTarget(puzzle.target, false);
       this.abacus.triggerMatchGlow();
       this.el.checkBtn.disabled = true;
@@ -494,21 +590,25 @@
       const hasNextPlayable = Boolean(PhaseRegistry.get(nextNum));
 
       const ribbonText =
-        pNum === 4
-          ? "TREASURE SYMBOLS UNLOCKED"
-          : pNum === 3
-            ? "CAPTAIN'S TREASURE UNLOCKED"
-            : pNum === 2
-              ? "MECHANICAL GEARS RESTORED"
-              : "TREASURE LOCK OPENED";
+        pNum === 5
+          ? "PRISM HALL ILLUMINATED"
+          : pNum === 4
+            ? "TREASURE SYMBOLS UNLOCKED"
+            : pNum === 3
+              ? "CAPTAIN'S TREASURE UNLOCKED"
+              : pNum === 2
+                ? "MECHANICAL GEARS RESTORED"
+                : "TREASURE LOCK OPENED";
       const subtitleText =
-        pNum === 4
-          ? "All four hidden symbols glow and the main treasure chest opens wide."
-          : pNum === 3
-            ? "The pirate lock falls open and the captain's treasure chest gleams inside."
-            : pNum === 2
-              ? "All four gears turn in harmony and the engineering door swings open."
-              : "The first wooden door swings wide into the sunken galleon.";
+        pNum === 5
+          ? "Every mirror aligns cleanly and the reflected light ignites the vault seal."
+          : pNum === 4
+            ? "All four hidden symbols glow and the main treasure chest opens wide."
+            : pNum === 3
+              ? "The pirate lock falls open and the captain's treasure chest gleams inside."
+              : pNum === 2
+                ? "All four gears turn in harmony and the engineering door swings open."
+                : "The first wooden door swings wide into the sunken galleon.";
 
       this.el.victoryRibbon.textContent = ribbonText;
       this.el.victoryTitle.textContent = "PHASE " + pNum + " COMPLETED";
@@ -586,8 +686,12 @@
         this.el.hintText.classList.remove("hidden");
       }
 
-      // Highlight exact target beads & zone on the canvas abacus on 2nd hint (or if only 1 hint exists)
-      if (this.hintLevel >= Math.min(2, puzzle.hints.length)) {
+      // Highlight exact target beads & zone on the canvas abacus, or guide lines on mirrors
+      if (this._isMirrorMode()) {
+        if (this.hintLevel >= Math.min(2, puzzle.hints.length)) {
+          this.scenes.mirrors.setHintVisible(true);
+        }
+      } else if (this.hintLevel >= Math.min(2, puzzle.hints.length)) {
         this.abacus.setHintTarget(puzzle.target, true);
       }
       this._announce(this.el.hintText.textContent);
@@ -596,6 +700,12 @@
     resetCurrentPuzzle() {
       if (this.isTransitioning || this.phaseCompleted) return;
       this.sound.ensureContext();
+      if (this._isMirrorMode()) {
+        this.scenes.mirrors.resetMirrors();
+        this.resetsUsed += 1;
+        this.sound.playResetSweep();
+        return;
+      }
       const puzzle = this.currentPhase && this.currentPhase.puzzles[this.puzzleIndex];
       const startVal = puzzle ? Number(puzzle.startValue) || 0 : 0;
       if (this.abacus.setValue(startVal, true)) {
@@ -750,14 +860,16 @@
       const ctx = this.ctx;
       ctx.clearRect(0, 0, this.viewportW, this.viewportH);
 
-      // Background galleon deck, door, lock, barrels, lanterns, particles
+      // Background scene (or full Mirror Hall in mirror mode)
       this.scene.renderBackground(ctx);
 
-      // Interactive wooden abacus
-      ctx.save();
-      ctx.globalAlpha = this.abacusOpacity;
-      this.abacus.render(ctx, this.scene.time);
-      ctx.restore();
+      // Interactive wooden abacus (only in abacus phases)
+      if (!this._isMirrorMode()) {
+        ctx.save();
+        ctx.globalAlpha = this.abacusOpacity;
+        this.abacus.render(ctx, this.scene.time);
+        ctx.restore();
+      }
 
       // Foreground glow, sparkles, vignette
       this.scene.renderForeground(ctx);
